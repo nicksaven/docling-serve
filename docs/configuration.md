@@ -47,6 +47,8 @@ THe following table describes the options to configure the Docling Serve app.
 |  | `DOCLING_SERVE_SHOW_VERSION_INFO` | `true` | If enabled, the `/version` endpoint will provide the Docling package versions, otherwise it will return a forbidden 403 error. |
 |  | `DOCLING_SERVE_DEBUG_ERROR_DETAILS` | `false` | If enabled, raw internal exception detail is returned for debugging. When `false`, infrastructure-origin error details are sanitized in public HTTP/task surfaces. |
 |  | `DOCLING_SERVE_ENABLE_REMOTE_SERVICES` | `false` | Allow pipeline components making remote connections. For example, this is needed when using a vision-language model via APIs. |
+|  | `DOCLING_SERVE_ENABLE_DOCUMENT_AUTO_ROUTING` | `false` | Route each uploaded PDF/image independently when multipart clients omit `pipeline` (`convert_pipeline` for chunk endpoints). Explicit pipeline fields bypass auto-routing. |
+|  | `DOCLING_SERVE_DEFAULT_VLM_ENGINE_OPTIONS` | `{}` | Admin-controlled JSON runtime override for the default VLM preset, such as an OpenAI-compatible URL, headers, params, timeout, and concurrency. |
 |  | `DOCLING_SERVE_ALLOW_EXTERNAL_PLUGINS` | `false` | Allow registered third-party plugins. Connector packages must be installed in every API and worker process. |
 |  | `DOCLING_SERVE_ALLOW_CUSTOM_VLM_CONFIG` | `false` | Allow users to specify a fully custom VLM pipeline configuration (`vlm_pipeline_custom_config`). When `false`, only presets are accepted. |
 |  | `DOCLING_SERVE_ALLOW_CUSTOM_PICTURE_DESCRIPTION_CONFIG` | `false` | Allow users to specify a fully custom picture description configuration. When `false`, only presets are accepted. |
@@ -56,6 +58,7 @@ THe following table describes the options to configure the Docling Serve app.
 |  | `DOCLING_SERVE_MAX_DOCUMENT_TIMEOUT` | `604800` (7 days) | The maximum time for processing a document. |
 |  | `DOCLING_SERVE_MAX_NUM_PAGES` |  | The maximum number of pages for a document to be processed. |
 |  | `DOCLING_SERVE_MAX_FILE_SIZE` |  | The maximum file size for a document to be processed. |
+|  | `DOCLING_SERVE_MAX_SOURCES_PER_REQUEST` | `3` | Maximum number of sources or uploaded files in one request. Raise this to at least `4` for heterogeneous Open WebUI batches. |
 |  | `DOCLING_SERVE_ALLOWED_SOURCE_TYPES` | `null` (built-in API sources) | List of allowed batch source kinds. Accepts a JSON array or comma-separated string. Registered plugin sources require explicit inclusion; `local_path` is never available remotely. |
 |  | `DOCLING_SERVE_ALLOWED_TARGET_TYPES` | `null` (built-in API targets) | List of allowed target kinds. Accepts a JSON array or comma-separated string. Registered plugin targets require explicit inclusion and artifact result mode; `local_path` is never available remotely. |
 |  | `DOCLING_SERVE_SYNC_POLL_INTERVAL` | `2` | Number of seconds to sleep between polling the task status in the sync endpoints. |
@@ -174,10 +177,28 @@ The following options control the behavior of the Docling converter, including p
 | ENV | Default | Description |
 | ----|---------|-------------|
 | `DOCLING_SERVE_DEFAULT_VLM_PRESET` | `granite_docling` | Default VLM preset to use when user specifies "default". |
+| `DOCLING_SERVE_DEFAULT_VLM_ENGINE_OPTIONS` | `{}` | Admin-controlled JSON runtime override applied when resolving the default VLM preset. Malformed JSON fails startup instead of falling back to a local engine. |
 | `DOCLING_SERVE_ALLOWED_VLM_PRESETS` | `null` (all allowed) | List of allowed VLM preset IDs. Accepts JSON array (`'["preset1", "preset2"]'`) or comma-separated string (`preset1,preset2`). When set, only these presets can be used. |
 | `DOCLING_SERVE_CUSTOM_VLM_PRESETS` | `{}` | Custom VLM presets defined by admin. Must be a JSON object mapping preset IDs to VlmConvertOptions. Example: `'{"my_preset": {"engine": "openai", "model": "gpt-4-vision"}}'` |
 | `DOCLING_SERVE_ALLOWED_VLM_ENGINES` | `null` (all allowed) | List of allowed VLM engine types. Accepts JSON array or comma-separated string. |
 | `DOCLING_SERVE_ALLOW_CUSTOM_VLM_CONFIG` | `false` | Whether users can specify fully custom VLM engine configurations. |
+
+For document-level routing through an OpenAI-compatible VLM endpoint, configure
+the preset and runtime separately. The router itself only selects the stable
+`default` preset alias:
+
+```bash
+export DOCLING_SERVE_ENABLE_DOCUMENT_AUTO_ROUTING=true
+export DOCLING_SERVE_ENABLE_REMOTE_SERVICES=true
+export DOCLING_SERVE_DEFAULT_VLM_PRESET=chandra_ocr2
+export DOCLING_SERVE_DEFAULT_VLM_ENGINE_OPTIONS='{"engine_type":"api_openai","url":"https://example.com/v1/chat/completions","headers":{},"params":{"model":"chandra"},"timeout":600,"concurrency":1}'
+export DOCLING_SERVE_MAX_SOURCES_PER_REQUEST=16
+export DOCLING_SERVE_MAX_SYNC_WAIT=720
+```
+
+Keep authentication headers in runtime secrets. If a multipart client sends
+`pipeline` (or `convert_pipeline` on chunk endpoints), that explicit choice
+bypasses automatic routing.
 
 #### Picture Description Control
 

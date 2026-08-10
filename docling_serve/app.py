@@ -555,6 +555,7 @@ def create_app():  # noqa: C901
         target: TargetRequest,
         callbacks: list[CallbackSpec] | None = None,
         tenant_id: str | None = None,
+        document_auto_routing: bool = False,
     ) -> Task:
         _log.info(
             f"[TENANT_ID] _enqueue_file called with tenant_id='{tenant_id}', "
@@ -592,6 +593,7 @@ def create_app():  # noqa: C901
             targets=[target],
             callbacks=callbacks or [],
             metadata=metadata,
+            document_auto_routing=document_auto_routing,
         )
 
         _log.info(
@@ -599,6 +601,15 @@ def create_app():  # noqa: C901
         )
 
         return task
+
+    async def _document_auto_routing_enabled(
+        request: Request, *, pipeline_field: str
+    ) -> bool:
+        """Enable routing only when the client did not choose a pipeline."""
+        if not docling_serve_settings.enable_document_auto_routing:
+            return False
+        form = await request.form()
+        return pipeline_field not in form
 
     def _get_tenant_id_from_header(tenant_id_header: str | None) -> str:
         """Extract tenant_id from header or return default."""
@@ -935,6 +946,7 @@ def create_app():  # noqa: C901
         },
     )
     async def process_file(
+        request: Request,
         background_tasks: BackgroundTasks,
         auth: Annotated[AuthenticationResult, Depends(require_auth)],
         orchestrator: Annotated[BaseOrchestrator, Depends(get_async_orchestrator)],
@@ -975,6 +987,9 @@ def create_app():  # noqa: C901
             target=target,
             callbacks=callbacks,
             tenant_id=tenant_id,
+            document_auto_routing=await _document_auto_routing_enabled(
+                request, pipeline_field="pipeline"
+            ),
         )
         completed = await _wait_task_complete(
             orchestrator=orchestrator, task_id=task.task_id
@@ -1079,6 +1094,7 @@ def create_app():  # noqa: C901
         response_model=TaskStatusResponse,
     )
     async def process_file_async(
+        request: Request,
         auth: Annotated[AuthenticationResult, Depends(require_auth)],
         orchestrator: Annotated[BaseOrchestrator, Depends(get_async_orchestrator)],
         background_tasks: BackgroundTasks,
@@ -1121,6 +1137,9 @@ def create_app():  # noqa: C901
             target=target,
             callbacks=callbacks,
             tenant_id=tenant_id,
+            document_auto_routing=await _document_auto_routing_enabled(
+                request, pipeline_field="pipeline"
+            ),
         )
         task_queue_position = await orchestrator.get_queue_position(
             task_id=task.task_id
@@ -1186,6 +1205,7 @@ def create_app():  # noqa: C901
             response_model=TaskStatusResponse,
         )
         async def chunk_file_async(
+            request: Request,
             background_tasks: BackgroundTasks,
             auth: Annotated[AuthenticationResult, Depends(require_auth)],
             orchestrator: Annotated[BaseOrchestrator, Depends(get_async_orchestrator)],
@@ -1223,6 +1243,7 @@ def create_app():  # noqa: C901
                 Header(alias=docling_serve_settings.eng_ray_tenant_id_header),
             ] = None,
         ):
+            _check_file_upload(files, target_type)
             if target_type == TargetName.PRESIGNED_URL:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -1247,6 +1268,9 @@ def create_app():  # noqa: C901
                 target=target,
                 callbacks=[],
                 tenant_id=tenant_id,
+                document_auto_routing=await _document_auto_routing_enabled(
+                    request, pipeline_field="convert_pipeline"
+                ),
             )
             task_queue_position = await orchestrator.get_queue_position(
                 task_id=task.task_id
@@ -1328,6 +1352,7 @@ def create_app():  # noqa: C901
             },
         )
         async def chunk_file(
+            request: Request,
             background_tasks: BackgroundTasks,
             auth: Annotated[AuthenticationResult, Depends(require_auth)],
             orchestrator: Annotated[BaseOrchestrator, Depends(get_async_orchestrator)],
@@ -1365,6 +1390,7 @@ def create_app():  # noqa: C901
                 Header(alias=docling_serve_settings.eng_ray_tenant_id_header),
             ] = None,
         ):
+            _check_file_upload(files, target_type)
             if target_type == TargetName.PRESIGNED_URL:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -1389,6 +1415,9 @@ def create_app():  # noqa: C901
                 target=target,
                 callbacks=[],
                 tenant_id=tenant_id,
+                document_auto_routing=await _document_auto_routing_enabled(
+                    request, pipeline_field="convert_pipeline"
+                ),
             )
             completed = await _wait_task_complete(
                 orchestrator=orchestrator, task_id=task.task_id

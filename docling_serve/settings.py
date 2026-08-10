@@ -130,6 +130,7 @@ class DoclingServeSettings(BaseSettings):
     options_cache_size: int = 2
     enable_remote_services: bool = False
     allow_external_plugins: bool = False
+    enable_document_auto_routing: bool = False
     allow_custom_vlm_config: bool = False
     allow_custom_picture_description_config: bool = False
     allow_custom_code_formula_config: bool = False
@@ -329,6 +330,7 @@ class DoclingServeSettings(BaseSettings):
 
     # VLM Pipeline Control
     default_vlm_preset: str = "granite_docling"
+    default_vlm_engine_options: dict[str, Any] = Field(default_factory=dict)
     allowed_vlm_presets: Optional[list[str]] = None
     custom_vlm_presets: dict[str, Any] = Field(default_factory=dict)
     allowed_vlm_engines: Optional[list[str]] = None
@@ -428,6 +430,21 @@ class DoclingServeSettings(BaseSettings):
             except json.JSONDecodeError:
                 return {}
         return {}
+
+    @field_validator("default_vlm_engine_options", mode="before")
+    @classmethod
+    def parse_default_vlm_engine_options(cls, v: Any) -> dict[str, Any]:
+        """Parse trusted runtime config and fail fast on malformed JSON."""
+        if v is None or v == "":
+            return {}
+        if isinstance(v, dict):
+            return v
+        if isinstance(v, str):
+            parsed = json.loads(v)
+            if isinstance(parsed, dict):
+                return parsed
+            raise ValueError("default_vlm_engine_options must be a JSON object")
+        raise ValueError("default_vlm_engine_options must be a mapping")
 
     @field_validator(
         "allowed_vlm_presets",

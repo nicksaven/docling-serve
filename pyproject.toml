@@ -362,6 +362,7 @@ testpaths = [
 addopts = "-rA --color=yes --tb=short --maxfail=5"
 markers = [
 "asyncio",
+"live_vlm: opt-in endpoint tests that call an external VLM service",
 ]
 
 [tool.semantic_release]

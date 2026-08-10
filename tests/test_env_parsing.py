@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from docling_serve.settings import DoclingServeSettings
 
 
@@ -12,6 +14,29 @@ def test_dict_from_json(monkeypatch):
 
     settings = DoclingServeSettings()
     assert settings.custom_vlm_presets == preset_config
+
+
+def test_default_vlm_engine_options_from_json(monkeypatch):
+    engine_options = {
+        "engine_type": "api_openai",
+        "url": "https://example.com/v1/chat/completions",
+        "timeout": 600,
+        "concurrency": 1,
+    }
+    monkeypatch.setenv(
+        "DOCLING_SERVE_DEFAULT_VLM_ENGINE_OPTIONS", json.dumps(engine_options)
+    )
+
+    settings = DoclingServeSettings()
+
+    assert settings.default_vlm_engine_options == engine_options
+
+
+def test_default_vlm_engine_options_rejects_invalid_json(monkeypatch):
+    monkeypatch.setenv("DOCLING_SERVE_DEFAULT_VLM_ENGINE_OPTIONS", "not-json")
+
+    with pytest.raises(ValueError, match="default_vlm_engine_options"):
+        DoclingServeSettings()
 
 
 def test_list_from_json_array(monkeypatch):
@@ -62,6 +87,8 @@ def test_default_values():
     settings = DoclingServeSettings()
 
     assert settings.default_vlm_preset == "granite_docling"
+    assert settings.default_vlm_engine_options == {}
+    assert settings.enable_document_auto_routing is False
     assert settings.default_picture_description_preset == "smolvlm"
     assert settings.default_code_formula_preset == "default"
     assert settings.default_table_structure_kind == "docling_tableformer"

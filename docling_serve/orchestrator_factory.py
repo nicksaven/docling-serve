@@ -26,6 +26,7 @@ def _build_cm_config():
         batch_polling_interval_seconds=docling_serve_settings.batch_polling_interval_seconds,
         # VLM Pipeline Control
         default_vlm_preset=docling_serve_settings.default_vlm_preset,
+        default_vlm_engine_options=docling_serve_settings.default_vlm_engine_options,
         allowed_vlm_presets=docling_serve_settings.allowed_vlm_presets,
         custom_vlm_presets=docling_serve_settings.custom_vlm_presets,
         allowed_vlm_engines=docling_serve_settings.allowed_vlm_engines,
